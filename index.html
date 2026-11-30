@@ -670,18 +670,16 @@
       }
     }
 
-    // Renderiza as linhas de encaminhamento (transforma linhas com * em checklist Nike)
+    // Renderiza as linhas de encaminhamento (bolinha verde com símbolo da Nike + texto verde sem riscar)
     function renderEncaminhamentosLines(noteText, taskDone, isPriorityStyle) {
       const textClass = taskDone
         ? "text-[#084c73]"
         : isPriorityStyle
         ? "text-[#881337]"
         : "text-slate-300";
-      const mutedTextClass = taskDone
-        ? "text-[#084c73]/60 line-through"
-        : isPriorityStyle
-        ? "text-[#881337]/60 line-through"
-        : "text-slate-500 line-through";
+      const checkedTextClass = (taskDone || isPriorityStyle)
+        ? "text-[#15803d] font-medium"
+        : "text-emerald-400 font-medium";
       const uncheckedBoxClass = taskDone
         ? "border-[#0a5c8a]/60 bg-white/80 hover:border-emerald-600"
         : isPriorityStyle
@@ -698,7 +696,7 @@
           return `
             <div class="mt-1 flex items-start gap-2">
               <button type="button" data-line-idx="${idx}"
-                class="btn-note-check mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                class="btn-note-check mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
                   isChecked
                     ? "border-emerald-600 bg-emerald-600/15 text-emerald-600 check-pop"
                     : uncheckedBoxClass
@@ -711,7 +709,7 @@
                   : ""
                 }
               </button>
-              <span class="break-words text-xs leading-relaxed ${isChecked ? mutedTextClass : textClass}">${escapeHtml(content)}</span>
+              <span class="break-words text-xs leading-relaxed ${isChecked ? checkedTextClass : textClass}">${escapeHtml(content)}</span>
             </div>
           `;
         }
@@ -1329,7 +1327,7 @@
     // Eventos dos Cards Tarefas / Suporte técnico especializado
     cardTabTarefa.addEventListener("click", () => {
       activeCategory = "tarefa";
-      suporteUnlocked = false; // bloqueia o suporte novamente ao sair dele
+      suporteUnlocked = false;
       editingTaskId = null;
       editingNoteId = null;
       renderAll();

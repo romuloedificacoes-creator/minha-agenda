@@ -644,11 +644,11 @@
 
       const lines = (noteText || "").split("\n");
       return lines.map((line, idx) => {
-        const isChecked = /^\s*\*[x]\s*/i.test(line);
+        const isChecked = /^\s*\*\[x\]\s*/i.test(line);
         const isUnchecked = !isChecked && /^\s*\*\s*/.test(line);
 
         if (isChecked || isUnchecked) {
-          const content = line.replace(/^\s*\*([x])?\s*/i, "").trim();
+          const content = line.replace(/^\s*\*(\[x\])?\s*/i, "").trim();
           return `
             <div class="mt-1 flex items-start gap-2">
               <button type="button" data-line-idx="${idx}"
@@ -829,4 +829,649 @@
 
         const btn = document.createElement("button");
         btn.type = "button";
-        btn
+        btn.className = `flex flex-col items-center justify-center rounded-xl border px-1 py-2.5 transition ${
+          isSelected
+            ? "border-indigo-500 bg-indigo-600 text-white shadow-lg shadow-indigo-600/25"
+            : isToday
+            ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-200 hover:bg-slate-800"
+            : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80"
+        }`;
+
+        btn.innerHTML = `
+          <span class="text-[11px] font-semibold uppercase tracking-wide ${isSelected ? "text-indigo-100" : "text-slate-400"}">${weekdayShort}</span>
+          <span class="mt-0.5 text-base font-extrabold sm:text-lg">${dayNum}</span>
+          <div class="mt-1 flex h-2 items-center gap-1">${getDayDotsHtml(key, isSelected)}</div>
+        `;
+        btn.addEventListener("click", () => {
+          editingTaskId = null;
+          editingNoteId = null;
+          selectedDate = key;
+          renderAll();
+        });
+        weekStrip.appendChild(btn);
+      }
+    }
+
+    function renderMonthCalendar() {
+      const year = calendarMonthCursor.getFullYear();
+      const month = calendarMonthCursor.getMonth();
+      const todayKey = toDateKey(new Date());
+
+      monthLabel.textContent = calendarMonthCursor.toLocaleDateString("pt-BR", {
+        month: "long", year: "numeric"
+      });
+
+      monthGrid.innerHTML = "";
+
+      const firstDay = new Date(year, month, 1);
+      const lastDay = new Date(year, month + 1, 0);
+      const startOffset = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
+
+      for (let i = 0; i < startOffset; i++) {
+        const empty = document.createElement("div");
+        empty.className = "h-12 rounded-xl bg-slate-950/20 sm:h-14";
+        monthGrid.appendChild(empty);
+      }
+
+      for (let day = 1; day <= lastDay.getDate(); day++) {
+        const d = new Date(year, month, day);
+        const key = toDateKey(d);
+        const isSelected = key === selectedDate;
+        const isToday = key === todayKey;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `flex h-12 flex-col items-center justify-center rounded-xl border transition sm:h-14 ${
+          isSelected
+            ? "border-indigo-500 bg-indigo-600 text-white shadow-lg shadow-indigo-600/25"
+            : isToday
+            ? "border-indigo-400/60 bg-indigo-500/15 text-indigo-200 hover:bg-slate-800"
+            : "border-slate-800/80 bg-slate-950/50 text-slate-300 hover:border-slate-700 hover:bg-slate-800/80"
+        }`;
+
+        btn.innerHTML = `
+          <span class="text-xs font-bold sm:text-sm">${day}</span>
+          <div class="mt-1 flex h-2 items-center gap-1">${getDayDotsHtml(key, isSelected)}</div>
+        `;
+
+        btn.addEventListener("click", () => {
+          editingTaskId = null;
+          editingNoteId = null;
+          selectedDate = key;
+          renderAll();
+        });
+        monthGrid.appendChild(btn);
+      }
+    }
+
+    function renderOtherDaysPanel() {
+      if (otherDaysPanel.classList.contains("hidden")) return;
+      otherDaysGrid.innerHTML = "";
+
+      const grouped = {};
+      allTasks.forEach((t) => {
+        if (!grouped[t.date]) grouped[t.date] = [];
+        grouped[t.date].push(t);
+      });
+
+      const dates = Object.keys(grouped).sort();
+      if (dates.length === 0) {
+        otherDaysGrid.innerHTML = `<p class="col-span-full text-sm text-slate-400">Ainda não há registros em outros dias.</p>`;
+        return;
+      }
+
+      dates.forEach((dateKey) => {
+        const list = grouped[dateKey];
+        const pendingT = list.filter((t) => !t.done && getItemCategory(t) === "tarefa").length;
+        const pendingC = list.filter((t) => !t.done && getItemCategory(t) === "consultoria").length;
+        const done = list.filter((t) => t.done).length;
+        const isCurrent = dateKey === selectedDate;
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `flex flex-col items-start rounded-xl border p-3.5 text-left transition ${
+          isCurrent
+            ? "border-indigo-500 bg-indigo-500/15"
+            : "border-slate-800 bg-slate-950/60 hover:border-indigo-500/50 hover:bg-slate-800/70"
+        }`;
+
+        const preview = list.slice(0, 2).map((t) => {
+          const tag = getItemCategory(t) === "consultoria" ? "[C] " : "";
+          return `<li class="truncate text-xs ${t.done ? "text-emerald-400" : t.priority ? "text-rose-400" : "text-slate-300"}">• ${tag}${escapeHtml(t.text)}</li>`;
+        }).join("");
+
+        card.innerHTML = `
+          <div class="flex w-full items-center justify-between gap-2">
+            <span class="text-sm font-bold capitalize text-white">${getRelativeLabel(dateKey)}</span>
+            <span class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-300">${parseDateKey(dateKey).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</span>
+          </div>
+          <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-medium">
+            ${pendingT > 0 ? `<span class="text-indigo-400">${pendingT} tarefa(s)</span>` : ""}
+            ${pendingC > 0 ? `<span class="text-amber-400">${pendingC} consultoria(s)</span>` : ""}
+            ${done > 0 ? `<span class="text-emerald-400">${done} feita(s)</span>` : ""}
+          </div>
+          <ul class="mt-2.5 w-full space-y-1">${preview}</ul>
+        `;
+
+        card.addEventListener("click", () => {
+          editingTaskId = null;
+          editingNoteId = null;
+          selectedDate = dateKey;
+          const d = parseDateKey(dateKey);
+          calendarMonthCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+          otherDaysPanel.classList.add("hidden");
+          renderAll();
+        });
+        otherDaysGrid.appendChild(card);
+      });
+    }
+
+    function renderTasks() {
+      const dayTasks = allTasks.filter((t) => t.date === selectedDate && getItemCategory(t) === activeCategory);
+
+      let filtered = [...dayTasks];
+      if (currentFilter === "pending") filtered = filtered.filter((t) => !t.done);
+      if (currentFilter === "priority") filtered = filtered.filter((t) => t.priority);
+      if (currentFilter === "done") filtered = filtered.filter((t) => t.done);
+
+      filtered.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (a.priority !== b.priority) return a.priority ? -1 : 1;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
+      tasksGrid.innerHTML = "";
+      emptyState.classList.toggle("hidden", filtered.length > 0);
+
+      filtered.forEach((task) => {
+        const isEditing = editingTaskId === task.id;
+        const isEditingNote = editingNoteId === task.id;
+        const isPriorityStyle = task.priority && !task.done;
+        const isConsultoria = getItemCategory(task) === "consultoria";
+        const card = document.createElement("article");
+
+        if (isEditing) {
+          card.className = "rounded-2xl border border-indigo-500 bg-slate-900 p-4 shadow-xl shadow-indigo-950/30";
+          card.innerHTML = `
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <textarea class="edit-text-input flex-1 resize-none rounded-xl border border-slate-700 bg-slate-950/90 p-3 text-sm text-white outline-none focus:border-indigo-500" rows="2">${escapeHtml(task.text)}</textarea>
+              <div class="flex flex-wrap items-center justify-between gap-2 lg:shrink-0">
+                <div class="flex items-center gap-2">
+                  <label class="text-xs font-medium text-slate-400">Data:</label>
+                  <input type="date" class="edit-date-input rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 outline-none focus:border-indigo-500 [color-scheme:dark]" value="${task.date}" />
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" class="btn-cancel-edit rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800">Cancelar</button>
+                  <button type="button" class="btn-save-edit rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">Salvar</button>
+                </div>
+              </div>
+            </div>
+          `;
+
+          const textEl = card.querySelector(".edit-text-input");
+          const dateEl = card.querySelector(".edit-date-input");
+
+          card.querySelector(".btn-save-edit").addEventListener("click", () => saveTaskEdit(task, textEl.value, dateEl.value));
+          card.querySelector(".btn-cancel-edit").addEventListener("click", () => { editingTaskId = null; renderTasks(); });
+          textEl.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              saveTaskEdit(task, textEl.value, dateEl.value);
+            } else if (e.key === "Escape") {
+              editingTaskId = null;
+              renderTasks();
+            }
+          });
+
+          tasksGrid.appendChild(card);
+          textEl.focus();
+          textEl.setSelectionRange(textEl.value.length, textEl.value.length);
+          return;
+        }
+
+        // Card horizontal: Tarefa à esquerda | Encaminhamento no meio | Ações à direita
+        card.className = `group relative flex flex-col gap-3 rounded-2xl border p-4 transition-all duration-200 lg:flex-row lg:items-center lg:gap-4 ${
+          task.done
+            ? "border-sky-300 bg-[#ccebff] text-[#084c73] shadow-md"
+            : isPriorityStyle
+            ? "border-rose-300 bg-[#ffd6dc] text-[#881337] shadow-md"
+            : isConsultoria
+            ? "border-amber-500/30 bg-slate-900/90 text-slate-100 shadow-md hover:border-amber-400/60"
+            : "border-slate-800 bg-slate-900/80 text-slate-100 shadow-md hover:border-indigo-500/50 hover:bg-slate-900"
+        }`;
+
+        // Bloco de Encaminhamentos (com suporte a checklist via *)
+        let encaminhamentosHtml = "";
+        if (isEditingNote) {
+          const boxClass = task.done
+            ? "border-sky-400/60 bg-white/75"
+            : isPriorityStyle
+            ? "border-rose-400/60 bg-white/75"
+            : "border-slate-700 bg-slate-950/80";
+          const labelClass = task.done
+            ? "text-[#084c73]"
+            : isPriorityStyle
+            ? "text-[#881337]"
+            : isConsultoria ? "text-amber-300" : "text-indigo-300";
+          const textareaClass = task.done
+            ? "border-sky-300 bg-white text-[#084c73] placeholder-sky-700/50"
+            : isPriorityStyle
+            ? "border-rose-300 bg-white text-[#881337] placeholder-rose-700/50"
+            : "border-slate-700 bg-slate-900 text-slate-100 placeholder-slate-500";
+          const cancelClass = task.done
+            ? "text-[#084c73] hover:bg-sky-200/70"
+            : isPriorityStyle
+            ? "text-[#881337] hover:bg-rose-200/70"
+            : "text-slate-400 hover:bg-slate-800";
+
+          encaminhamentosHtml = `
+            <div class="w-full rounded-xl border ${boxClass} p-2.5">
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <label class="text-[10px] font-bold uppercase tracking-wide ${labelClass}">Encaminhamentos</label>
+                <span class="text-[10px] opacity-70 ${labelClass}">Use * no início da linha para criar check</span>
+              </div>
+              <textarea class="note-input w-full resize-none rounded-lg border ${textareaClass} p-2 text-xs outline-none focus:border-indigo-500" rows="3" placeholder="Ex: * Enviar ofício&#10;* Confirmar retorno">${escapeHtml(task.encaminhamentos || "")}</textarea>
+              <div class="mt-2 flex justify-end gap-1.5">
+                <button type="button" class="btn-cancel-note rounded-lg px-2.5 py-1 text-[11px] font-semibold ${cancelClass}">Cancelar</button>
+                <button type="button" class="btn-save-note rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-500">Salvar</button>
+              </div>
+            </div>
+          `;
+        } else if (task.encaminhamentos) {
+          const boxClass = task.done
+            ? "border-sky-300/90 bg-white/60 hover:bg-white/80"
+            : isPriorityStyle
+            ? "border-rose-300/90 bg-white/60 hover:bg-white/80"
+            : "border-slate-800 bg-slate-950/60 hover:border-indigo-500/40";
+          const labelClass = task.done
+            ? "text-[#0a5c8a]"
+            : isPriorityStyle
+            ? "text-[#9f1239]"
+            : isConsultoria ? "text-amber-400" : "text-indigo-400";
+
+          encaminhamentosHtml = `
+            <div class="btn-open-note w-full cursor-pointer rounded-xl border px-3 py-2 transition ${boxClass}" title="Clique para editar os encaminhamentos">
+              <span class="block text-[10px] font-bold uppercase tracking-wider ${labelClass}">Encaminhamentos</span>
+              <div class="mt-1 space-y-1">
+                ${renderEncaminhamentosLines(task.encaminhamentos, task.done, isPriorityStyle)}
+              </div>
+            </div>
+          `;
+        } else {
+          const emptyBtnClass = task.done
+            ? "border-sky-300/80 text-[#0a5c8a]/80 hover:bg-sky-200/70 hover:text-[#084c73]"
+            : isPriorityStyle
+            ? "border-rose-300/80 text-[#9f1239]/80 hover:bg-rose-200/70 hover:text-[#881337]"
+            : "border-slate-800 text-slate-400 hover:border-indigo-500/40 hover:bg-slate-800/60 hover:text-indigo-300";
+
+          encaminhamentosHtml = `
+            <button type="button" class="btn-open-note inline-flex w-full items-center gap-1.5 rounded-xl border border-dashed px-3 py-2.5 text-xs font-medium transition ${emptyBtnClass}">
+              <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+              </svg>
+              <span>Adicionar encaminhamento</span>
+            </button>
+          `;
+        }
+
+        const checkBtnClass = task.done
+          ? "border-[#15803d] bg-transparent check-pop"
+          : isPriorityStyle
+          ? "border-[#9f1239] bg-white/50 hover:border-[#881337]"
+          : "border-slate-600 bg-slate-950/60 hover:border-emerald-400";
+
+        const checkInnerHtml = task.done
+          ? `<span class="flex h-4 w-4 items-center justify-center rounded-[3px] bg-[#15803d] text-white">
+               <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                 <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
+               </svg>
+             </span>`
+          : isPriorityStyle
+          ? `<span class="h-3.5 w-3.5 rounded-[3px] border border-[#9f1239]"></span>`
+          : `<span class="h-3.5 w-3.5 rounded-[3px] border border-slate-500"></span>`;
+
+        const titleColorClass = task.done
+          ? "text-[#084c73]"
+          : isPriorityStyle
+          ? "text-[#881337]"
+          : "text-slate-100";
+
+        const dividerClass = task.done
+          ? "border-sky-300/80"
+          : isPriorityStyle
+          ? "border-rose-300/80"
+          : "border-slate-800/70";
+
+        const actionBtnBase = task.done
+          ? "text-[#005580]/70 hover:bg-sky-200 hover:text-[#005580]"
+          : isPriorityStyle
+          ? "text-[#9f1239]/75 hover:bg-rose-200 hover:text-[#881337]"
+          : "text-slate-500 hover:bg-slate-800 hover:text-amber-400";
+
+        const moveBtnBase = task.done
+          ? "text-[#005580]/70 hover:bg-sky-200 hover:text-[#005580]"
+          : isPriorityStyle
+          ? "text-[#9f1239]/75 hover:bg-rose-200 hover:text-[#881337]"
+          : "text-slate-500 hover:bg-slate-800 hover:text-indigo-400";
+
+        const deleteBtnBase = task.done
+          ? "text-[#005580]/70 hover:bg-sky-200 hover:text-red-700"
+          : isPriorityStyle
+          ? "text-[#9f1239]/75 hover:bg-rose-200 hover:text-[#881337]"
+          : "text-slate-500 hover:bg-slate-800 hover:text-red-400";
+
+        const flagBtnClass = task.priority
+          ? task.done
+            ? "bg-rose-500/20 text-rose-700"
+            : "bg-[#9f1239]/15 text-[#9f1239] hover:bg-rose-200"
+          : task.done
+          ? "text-[#005580]/70 hover:bg-sky-200 hover:text-rose-700"
+          : "text-slate-500 hover:bg-slate-800 hover:text-rose-400";
+
+        const statusBadgeHtml = isPriorityStyle
+          ? `<span class="mt-1 inline-flex items-center gap-1 rounded-md bg-[#9f1239]/15 px-2 py-0.5 text-[10px] font-bold text-[#881337]">
+              <svg class="h-3 w-3" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3v18h2v-7h10l-2-4 2-4H7V3H5z"/></svg>
+              Prioridade
+             </span>`
+          : task.done
+          ? `<span class="mt-1 inline-flex items-center gap-1 rounded-md bg-[#15803d]/15 px-2 py-0.5 text-[10px] font-bold text-[#15803d]">Concluída</span>`
+          : isConsultoria
+          ? `<span class="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">Consultoria</span>`
+          : "";
+
+        card.innerHTML = `
+          <!-- 1. Tarefa (Esquerda) -->
+          <div class="flex items-start gap-3 lg:w-[42%] lg:shrink-0">
+            <button type="button" class="btn-check mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition ${checkBtnClass}" title="Marcar como concluída">
+              ${checkInnerHtml}
+            </button>
+
+            <div class="min-w-0 flex-1">
+              <p class="break-words text-sm font-semibold leading-snug sm:text-base ${titleColorClass}">${escapeHtml(task.text)}</p>
+              ${statusBadgeHtml}
+            </div>
+          </div>
+
+          <!-- 2. Encaminhamento (Logo ao lado) -->
+          <div class="min-w-0 flex-1">
+            ${encaminhamentosHtml}
+          </div>
+
+          <!-- 3. Ações (Direita) -->
+          <div class="flex items-center justify-end gap-1 border-t pt-2.5 lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0 ${dividerClass}">
+            <button type="button" class="btn-edit rounded-lg p-2 transition ${actionBtnBase}" title="Editar">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+
+            <button type="button" class="btn-flag rounded-lg p-2 transition ${flagBtnClass}" title="Alternar prioridade">
+              <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M5 3v18h2v-7h10l-2-4 2-4H7V3H5z" />
+              </svg>
+            </button>
+
+            <button type="button" class="btn-move rounded-lg p-2 transition ${moveBtnBase}" title="Mover para o dia seguinte">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M5 12h14M13 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+
+            <button type="button" class="btn-delete rounded-lg p-2 transition ${deleteBtnBase}" title="Excluir">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        `;
+
+        card.querySelector(".btn-check").addEventListener("click", () => toggleDone(task));
+        card.querySelector(".btn-edit").addEventListener("click", () => {
+          editingNoteId = null;
+          editingTaskId = task.id;
+          renderTasks();
+        });
+        card.querySelector(".btn-flag").addEventListener("click", () => togglePriority(task));
+        card.querySelector(".btn-move").addEventListener("click", () => moveTaskToNextDay(task));
+        card.querySelector(".btn-delete").addEventListener("click", () => removeTask(task));
+
+        if (isEditingNote) {
+          const noteEl = card.querySelector(".note-input");
+          card.querySelector(".btn-save-note").addEventListener("click", () => saveEncaminhamento(task, noteEl.value));
+          card.querySelector(".btn-cancel-note").addEventListener("click", () => { editingNoteId = null; renderTasks(); });
+          noteEl.focus();
+          noteEl.setSelectionRange(noteEl.value.length, noteEl.value.length);
+        } else {
+          // Cliques nos itens de checklist (*) dentro do encaminhamento
+          card.querySelectorAll(".btn-note-check").forEach((chkBtn) => {
+            chkBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const lineIdx = Number(chkBtn.dataset.lineIdx);
+              toggleChecklistLine(task, lineIdx);
+            });
+          });
+
+          const openNoteBtn = card.querySelector(".btn-open-note");
+          if (openNoteBtn) {
+            openNoteBtn.addEventListener("click", () => {
+              editingTaskId = null;
+              editingNoteId = task.id;
+              renderTasks();
+            });
+          }
+        }
+
+        tasksGrid.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function renderAll() {
+      renderDateHeader();
+      renderCalendarMode();
+      renderCategoryCards();
+      renderTasks();
+      renderOtherDaysPanel();
+    }
+
+    // Eventos dos Cards Tarefas / Consultoria
+    cardTabTarefa.addEventListener("click", () => {
+      activeCategory = "tarefa";
+      editingTaskId = null;
+      editingNoteId = null;
+      renderAll();
+    });
+
+    cardTabConsultoria.addEventListener("click", () => {
+      activeCategory = "consultoria";
+      editingTaskId = null;
+      editingNoteId = null;
+      renderAll();
+    });
+
+    // Eventos da UI
+    document.getElementById("btn-prev-day").addEventListener("click", () => {
+      editingTaskId = null;
+      editingNoteId = null;
+      selectedDate = addDays(selectedDate, -1);
+      const d = parseDateKey(selectedDate);
+      calendarMonthCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+      renderAll();
+    });
+
+    document.getElementById("btn-next-day").addEventListener("click", () => {
+      editingTaskId = null;
+      editingNoteId = null;
+      selectedDate = addDays(selectedDate, 1);
+      const d = parseDateKey(selectedDate);
+      calendarMonthCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+      renderAll();
+    });
+
+    btnGoToday.addEventListener("click", () => {
+      editingTaskId = null;
+      editingNoteId = null;
+      const now = new Date();
+      selectedDate = toDateKey(now);
+      calendarMonthCursor = new Date(now.getFullYear(), now.getMonth(), 1);
+      renderAll();
+    });
+
+    datePicker.addEventListener("change", (e) => {
+      if (e.target.value) {
+        editingTaskId = null;
+        editingNoteId = null;
+        selectedDate = e.target.value;
+        const d = parseDateKey(selectedDate);
+        calendarMonthCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+        renderAll();
+      }
+    });
+
+    btnViewWeek.addEventListener("click", () => {
+      calendarMode = "week";
+      renderCalendarMode();
+    });
+
+    btnViewMonth.addEventListener("click", () => {
+      calendarMode = "month";
+      const d = parseDateKey(selectedDate);
+      calendarMonthCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+      renderCalendarMode();
+    });
+
+    document.getElementById("btn-prev-month").addEventListener("click", () => {
+      calendarMonthCursor = new Date(calendarMonthCursor.getFullYear(), calendarMonthCursor.getMonth() - 1, 1);
+      renderMonthCalendar();
+    });
+
+    document.getElementById("btn-next-month").addEventListener("click", () => {
+      calendarMonthCursor = new Date(calendarMonthCursor.getFullYear(), calendarMonthCursor.getMonth() + 1, 1);
+      renderMonthCalendar();
+    });
+
+    document.getElementById("btn-toggle-other-days").addEventListener("click", () => {
+      otherDaysPanel.classList.toggle("hidden");
+      renderOtherDaysPanel();
+    });
+
+    document.getElementById("btn-close-other-days").addEventListener("click", () => {
+      otherDaysPanel.classList.add("hidden");
+    });
+
+    btnNewPriority.addEventListener("click", () => {
+      newPriority = !newPriority;
+      if (newPriority) {
+        btnNewPriority.className = "inline-flex items-center gap-2 rounded-xl border border-rose-500 bg-rose-500/20 px-4 py-3.5 text-sm font-semibold text-rose-300 transition";
+      } else {
+        btnNewPriority.className = "inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-3.5 text-sm font-semibold text-slate-300 transition hover:border-rose-500/60";
+      }
+    });
+
+    taskForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = taskInput.value.trim();
+      if (!text) return;
+      await createTask(text, newPriority, selectedDate, activeCategory);
+      taskInput.value = "";
+      if (newPriority) btnNewPriority.click();
+    });
+
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach((b) => {
+          const active = b.dataset.filter === currentFilter;
+          b.className = active
+            ? "filter-btn rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+            : "filter-btn rounded-lg bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800";
+        });
+        renderTasks();
+      });
+    });
+
+    // =========================================================
+    // COMANDO DE VOZ (adiciona e salva automaticamente)
+    // =========================================================
+    const btnVoice = document.getElementById("btn-voice");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (SpeechRecognition && btnVoice) {
+      const recognition = new SpeechRecognition();
+      recognition.lang = "pt-BR";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      let listening = false;
+
+      btnVoice.addEventListener("click", () => {
+        if (listening) {
+          recognition.stop();
+          return;
+        }
+        try {
+          recognition.start();
+        } catch (err) {
+          console.error("Erro ao iniciar voz:", err);
+        }
+      });
+
+      recognition.onstart = () => {
+        listening = true;
+        btnVoice.className = "absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 animate-pulse items-center justify-center rounded-lg bg-rose-600 text-white shadow-lg shadow-rose-600/40";
+        taskInput.placeholder = "Ouvindo... fale sua tarefa agora";
+      };
+
+      recognition.onend = () => {
+        listening = false;
+        btnVoice.className = "absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg bg-slate-800 text-slate-300 transition hover:bg-indigo-600 hover:text-white";
+        renderCategoryCards();
+      };
+
+      recognition.onresult = async (event) => {
+        let spoken = event.results[0][0].transcript.trim();
+        if (!spoken) return;
+
+        let isPriority = newPriority;
+        let targetCategory = activeCategory;
+        let targetDate = selectedDate;
+
+        if (/^prioridade[\s,:-]+/i.test(spoken)) {
+          isPriority = true;
+          spoken = spoken.replace(/^prioridade[\s,:-]+/i, "").trim();
+        }
+        if (/^consultoria[\s,:-]+/i.test(spoken)) {
+          targetCategory = "consultoria";
+          spoken = spoken.replace(/^consultoria[\s,:-]+/i, "").trim();
+        }
+        if (/^amanh[ãa][\s,:-]+/i.test(spoken)) {
+          targetDate = addDays(selectedDate, 1);
+          spoken = spoken.replace(/^amanh[ãa][\s,:-]+/i, "").trim();
+        }
+
+        if (!spoken) return;
+
+        spoken = spoken.charAt(0).toUpperCase() + spoken.slice(1);
+        await createTask(spoken, isPriority, targetDate, targetCategory);
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Erro no reconhecimento de voz:", event.error);
+        if (event.error === "not-allowed") {
+          alert("Permita o acesso ao microfone no navegador para usar o comando de voz.");
+        }
+      };
+    } else if (btnVoice) {
+      btnVoice.classList.add("hidden");
+    }
+
+    initFirebase();
+  </script>
+</body>
+</html>

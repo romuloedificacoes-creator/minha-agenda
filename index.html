@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -117,6 +116,49 @@ HTML
           class="hidden w-full rounded-xl border border-slate-700 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800">
           Cancelar
         </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Escolher data para mover a tarefa -->
+  <div id="move-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/85 px-4 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+      <h3 class="text-base font-extrabold text-white">Mover para outro dia</h3>
+      <p id="move-task-preview" class="mt-1 line-clamp-2 text-xs text-slate-400"></p>
+
+      <form id="move-form" class="mt-4 space-y-4">
+        <div>
+          <label for="move-date-input" class="mb-1.5 block text-xs font-semibold text-slate-300">Escolha a nova data:</label>
+          <input id="move-date-input" type="date" required
+            class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-3 text-sm font-semibold text-white outline-none transition focus:border-indigo-500 [color-scheme:dark]" />
+        </div>
+
+        <!-- Atalhos rápidos -->
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="btn-move-quick-tomorrow"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-500 hover:bg-slate-700">
+            Amanhã
+          </button>
+          <button type="button" id="btn-move-quick-next-day"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-500 hover:bg-slate-700">
+            +1 dia
+          </button>
+          <button type="button" id="btn-move-quick-next-week"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-500 hover:bg-slate-700">
+            +7 dias
+          </button>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+          <button type="button" id="btn-cancel-move"
+            class="rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500">
+            Mover tarefa
+          </button>
+        </div>
       </form>
     </div>
   </div>
@@ -440,7 +482,7 @@ HTML
     // 1. COLE AQUI AS SUAS 6 CHAVES DO FIREBASE
     // =========================================================
     const firebaseConfig = {
-     apiKey: "AIzaSyD3BlVz3O8y6AF6IQkdG1nKNAZZ-O4jcMw",
+      apiKey: "AIzaSyD3BlVz3O8y6AF6IQkdG1nKNAZZ-O4jcMw",
   authDomain: "minha-agenda-d822c.firebaseapp.com",
   projectId: "minha-agenda-d822c",
   storageBucket: "minha-agenda-d822c.firebasestorage.app",
@@ -536,9 +578,10 @@ HTML
     let newPriority = false;
     let editingTaskId = null;
     let editingNoteId = null;
+    let movingTask = null;
     let calendarMode = "week";
     let calendarMonthCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    let printScope = "all"; // "all" ou "day"
+    let printScope = "all";
 
     // Elementos DOM
     const syncBadge = document.getElementById("sync-badge");
@@ -572,6 +615,16 @@ HTML
     const btnNewPriority = document.getElementById("btn-new-priority");
     const otherDaysPanel = document.getElementById("other-days-panel");
     const otherDaysGrid = document.getElementById("other-days-grid");
+
+    // Modal Mover Tarefa
+    const moveModal = document.getElementById("move-modal");
+    const moveTaskPreview = document.getElementById("move-task-preview");
+    const moveForm = document.getElementById("move-form");
+    const moveDateInput = document.getElementById("move-date-input");
+    const btnCancelMove = document.getElementById("btn-cancel-move");
+    const btnMoveQuickTomorrow = document.getElementById("btn-move-quick-tomorrow");
+    const btnMoveQuickNextDay = document.getElementById("btn-move-quick-next-day");
+    const btnMoveQuickNextWeek = document.getElementById("btn-move-quick-next-week");
 
     // Modal de Impressão
     const printModal = document.getElementById("print-modal");
@@ -944,6 +997,55 @@ HTML
       window.print();
     });
 
+    // Modal Mover para outro dia
+    function openMoveModal(task) {
+      movingTask = task;
+      moveTaskPreview.textContent = task.text;
+      moveDateInput.value = addDays(task.date, 1);
+      moveModal.classList.remove("hidden");
+      moveModal.classList.add("flex");
+    }
+
+    function closeMoveModal() {
+      movingTask = null;
+      moveModal.classList.add("hidden");
+      moveModal.classList.remove("flex");
+    }
+
+    async function moveTaskToDate(task, targetDate) {
+      if (!targetDate) return;
+      if (cloudActive && db && !task.id.startsWith("local_")) {
+        await updateDoc(doc(db, "tarefas", task.id), { date: targetDate });
+      } else {
+        task.date = targetDate;
+        saveLocal();
+        renderAll();
+      }
+    }
+
+    btnCancelMove.addEventListener("click", closeMoveModal);
+
+    btnMoveQuickTomorrow.addEventListener("click", () => {
+      moveDateInput.value = addDays(toDateKey(new Date()), 1);
+    });
+
+    btnMoveQuickNextDay.addEventListener("click", () => {
+      if (movingTask) moveDateInput.value = addDays(movingTask.date, 1);
+    });
+
+    btnMoveQuickNextWeek.addEventListener("click", () => {
+      if (movingTask) moveDateInput.value = addDays(movingTask.date, 7);
+    });
+
+    moveForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!movingTask || !moveDateInput.value) return;
+      const targetTask = movingTask;
+      const targetDate = moveDateInput.value;
+      closeMoveModal();
+      await moveTaskToDate(targetTask, targetDate);
+    });
+
     async function toggleDone(task) {
       const nextDone = !task.done;
       if (cloudActive && db && !task.id.startsWith("local_")) {
@@ -961,17 +1063,6 @@ HTML
         await updateDoc(doc(db, "tarefas", task.id), { priority: nextPriority });
       } else {
         task.priority = nextPriority;
-        saveLocal();
-        renderAll();
-      }
-    }
-
-    async function moveTaskToNextDay(task) {
-      const nextDate = addDays(task.date, 1);
-      if (cloudActive && db && !task.id.startsWith("local_")) {
-        await updateDoc(doc(db, "tarefas", task.id), { date: nextDate });
-      } else {
-        task.date = nextDate;
         saveLocal();
         renderAll();
       }
@@ -1482,7 +1573,7 @@ HTML
               </svg>
             </button>
 
-            <button type="button" class="btn-move rounded-lg p-2 transition ${moveBtnBase}" title="Mover para o dia seguinte">
+            <button type="button" class="btn-move rounded-lg p-2 transition ${moveBtnBase}" title="Mover para outro dia">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path d="M5 12h14M13 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
@@ -1503,7 +1594,7 @@ HTML
           renderTasks();
         });
         card.querySelector(".btn-flag").addEventListener("click", () => togglePriority(task));
-        card.querySelector(".btn-move").addEventListener("click", () => moveTaskToNextDay(task));
+        card.querySelector(".btn-move").addEventListener("click", () => openMoveModal(task));
         card.querySelector(".btn-delete").addEventListener("click", () => removeTask(task));
 
         if (isEditingNote) {
